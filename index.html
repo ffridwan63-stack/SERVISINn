@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>MotoCare — Motorcycle Maintenance Tracker</title>
+  <meta name="description" content="Track routine maintenance for your motorcycles: service schedules by mileage and time, odometer readings, service history and costs.">
+  <meta name="theme-color" content="#0e1014">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23ff7a1a'/%3E%3Ccircle cx='19' cy='40' r='9' fill='none' stroke='white' stroke-width='5'/%3E%3Ccircle cx='45' cy='40' r='9' fill='none' stroke='white' stroke-width='5'/%3E%3Cpath d='M19 40l10-14h10l6 14' fill='none' stroke='white' stroke-width='5' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#view">Skip to content</a>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="#dashboard" aria-label="MotoCare home">
+        <span class="brand-mark" data-icon="bike"></span>
+        <span class="brand-name">Moto<b>Care</b></span>
+      </a>
+      <div class="bike-switch" id="bikeSwitch" hidden>
+        <label for="bikeSelect" class="sr-only">Active motorcycle</label>
+        <span class="bike-dot" id="bikeDot"></span>
+        <select id="bikeSelect"></select>
+      </div>
+    </div>
+    <nav class="tabs" aria-label="Main navigation">
+      <a href="#dashboard" data-tab="dashboard"><span data-icon="home"></span><span>Dashboard</span></a>
+      <a href="#schedule" data-tab="schedule"><span data-icon="list"></span><span>Schedule</span></a>
+      <a href="#history" data-tab="history"><span data-icon="history"></span><span>History</span></a>
+      <a href="#garage" data-tab="garage"><span data-icon="bike"></span><span>Garage</span></a>
+      <a href="#settings" data-tab="settings"><span data-icon="settings"></span><span>Settings</span></a>
+    </nav>
+  </header>
+
+  <main id="view" class="container" tabindex="-1">
+    <noscript><p class="card">MotoCare needs JavaScript enabled to work.</p></noscript>
+  </main>
+
+  <div id="toasts" class="toasts" aria-live="polite" aria-atomic="true"></div>
+  <input type="file" id="importFile" accept="application/json,.json" hidden>
+
+  <!-- Add / edit motorcycle -->
+  <dialog id="bikeDialog" class="modal" aria-labelledby="bikeDialogTitle">
+    <form id="bikeForm" method="dialog">
+      <header class="modal-head">
+        <h2 id="bikeDialogTitle">Add motorcycle</h2>
+        <button type="button" class="icon-btn" data-action="close-dialog" aria-label="Close"><span data-icon="x"></span></button>
+      </header>
+      <div class="modal-body grid-2">
+        <label class="field span-2">Nickname *
+          <input name="name" required maxlength="40" placeholder="e.g. Daily Vario" autocomplete="off">
+        </label>
+        <label class="field">Type
+          <select name="type">
+            <option value="scooter">Scooter (automatic)</option>
+            <option value="manual">Manual / Sport</option>
+          </select>
+        </label>
+        <label class="field">Color
+          <input type="color" name="color" value="#ff7a1a">
+        </label>
+        <label class="field">Make
+          <input name="make" maxlength="30" placeholder="e.g. Honda" autocomplete="off">
+        </label>
+        <label class="field">Model
+          <input name="model" maxlength="30" placeholder="e.g. Vario 160" autocomplete="off">
+        </label>
+        <label class="field">Year
+          <input name="year" type="number" min="1950" max="2100" inputmode="numeric" placeholder="e.g. 2023">
+        </label>
+        <label class="field">Plate number
+          <input name="plate" maxlength="15" placeholder="e.g. B 1234 XYZ" autocomplete="off">
+        </label>
+        <label class="field span-2">Current odometer (<span class="unit">km</span>) *
+          <input name="odometer" type="number" min="0" step="1" required inputmode="numeric" placeholder="e.g. 12500">
+        </label>
+        <div class="span-2 create-only stack-sm">
+          <label class="check"><input type="checkbox" name="useTemplate" checked> Add the recommended maintenance schedule for this type</label>
+          <label class="check"><input type="checkbox" name="baseline" checked> Start counting intervals from today's odometer</label>
+          <p class="hint">Uncheck the second option if you don't know when parts were last serviced — those items will show <em>No record</em> until you log a service.</p>
+        </div>
+      </div>
+      <footer class="modal-foot">
+        <button type="button" class="btn ghost" data-action="close-dialog">Cancel</button>
+        <button type="submit" class="btn primary">Save motorcycle</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <!-- Log / edit service -->
+  <dialog id="serviceDialog" class="modal" aria-labelledby="serviceDialogTitle">
+    <form id="serviceForm" method="dialog">
+      <header class="modal-head">
+        <h2 id="serviceDialogTitle">Log service</h2>
+        <button type="button" class="icon-btn" data-action="close-dialog" aria-label="Close"><span data-icon="x"></span></button>
+      </header>
+      <div class="modal-body grid-2">
+        <label class="field">Date *
+          <input name="date" type="date" required>
+        </label>
+        <label class="field">Odometer (<span class="unit">km</span>) *
+          <input name="odometer" type="number" min="0" step="1" required inputmode="numeric">
+        </label>
+        <fieldset class="span-2 fieldset">
+          <legend>Work done</legend>
+          <div id="serviceTasks" class="chip-checks"></div>
+        </fieldset>
+        <label class="field span-2">Other work / parts <span class="muted">(comma separated)</span>
+          <input name="other" maxlength="200" placeholder="e.g. Replaced headlight bulb, New mirror" autocomplete="off">
+        </label>
+        <label class="field">Total cost (<span class="currency-code">IDR</span>)
+          <input name="cost" type="number" min="0" step="any" inputmode="decimal" placeholder="0">
+        </label>
+        <label class="field">Workshop
+          <input name="shop" maxlength="60" placeholder="e.g. AHASS, DIY" list="shopList" autocomplete="off">
+          <datalist id="shopList"></datalist>
+        </label>
+        <label class="field span-2">Notes
+          <textarea name="notes" rows="2" maxlength="500" placeholder="Parts used, observations, next recommendations…"></textarea>
+        </label>
+        <p id="serviceError" class="form-error span-2" role="alert"></p>
+      </div>
+      <footer class="modal-foot">
+        <button type="button" class="btn ghost" data-action="close-dialog">Cancel</button>
+        <button type="submit" class="btn primary">Save service</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <!-- Add / edit maintenance item -->
+  <dialog id="taskDialog" class="modal" aria-labelledby="taskDialogTitle">
+    <form id="taskForm" method="dialog">
+      <header class="modal-head">
+        <h2 id="taskDialogTitle">Add maintenance item</h2>
+        <button type="button" class="icon-btn" data-action="close-dialog" aria-label="Close"><span data-icon="x"></span></button>
+      </header>
+      <div class="modal-body grid-2">
+        <label class="field span-2">Item name *
+          <input name="name" required maxlength="50" placeholder="e.g. Engine oil change" autocomplete="off">
+        </label>
+        <label class="field">Every (<span class="unit">km</span>)
+          <input name="intervalKm" type="number" min="0" step="1" inputmode="numeric" placeholder="e.g. 2000">
+        </label>
+        <label class="field">Every (months)
+          <input name="intervalMonths" type="number" min="0" max="120" step="1" inputmode="numeric" placeholder="e.g. 2">
+        </label>
+        <p class="hint span-2">Whichever comes first. Leave one empty to track by distance or time only.</p>
+        <label class="field">Last done at (<span class="unit">km</span>)
+          <input name="baseKm" type="number" min="0" step="1" inputmode="numeric" placeholder="optional">
+        </label>
+        <label class="field">Last done on
+          <input name="baseDate" type="date">
+        </label>
+        <p class="hint span-2">Only used until you log a service that includes this item.</p>
+        <label class="field span-2">Notes
+          <input name="notes" maxlength="120" placeholder="e.g. Use SAE 10W-30, 0.8 L" autocomplete="off">
+        </label>
+        <p id="taskError" class="form-error span-2" role="alert"></p>
+      </div>
+      <footer class="modal-foot">
+        <button type="button" class="btn ghost" data-action="close-dialog">Cancel</button>
+        <button type="submit" class="btn primary">Save item</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <!-- Update odometer -->
+  <dialog id="odoDialog" class="modal modal-sm" aria-labelledby="odoDialogTitle">
+    <form id="odoForm" method="dialog">
+      <header class="modal-head">
+        <h2 id="odoDialogTitle">Update odometer</h2>
+        <button type="button" class="icon-btn" data-action="close-dialog" aria-label="Close"><span data-icon="x"></span></button>
+      </header>
+      <div class="modal-body stack">
+        <label class="field">Current reading (<span class="unit">km</span>) *
+          <input name="odometer" type="number" min="0" step="1" required inputmode="numeric" class="input-lg">
+        </label>
+        <label class="field">Date
+          <input name="date" type="date" required>
+        </label>
+        <p class="hint" id="odoHint"></p>
+      </div>
+      <footer class="modal-foot">
+        <button type="button" class="btn ghost" data-action="close-dialog">Cancel</button>
+        <button type="submit" class="btn primary">Update</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <script src="app.js"></script>
+</body>
+</html>
